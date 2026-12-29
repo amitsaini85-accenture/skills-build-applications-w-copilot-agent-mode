@@ -28,22 +28,23 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
-
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Keep pages focused on rendering and user-facing state. Reuse the shared `getJson` API client and relative `/api` paths; each capability page handles loading, empty, and accessible error states without embedding business rules.
+- Logic tier decision: Keep Express route handlers thin and delegate data access and validation to `octofitService.ts`. Return deliberate 4xx responses for invalid input, malformed or missing references, and unknown users; do not expose Mongoose cast errors as 500s.
+- Data tier decision: Define required Mongoose fields and references for users, teams, activities, and workouts. Default team members to an empty array. Keep seeding idempotent and non-destructive: upsert stable demo records and preserve unrelated application data.
+- Activity tracking approach: Validate `userId` and `teamId` as ObjectIds and confirm both records exist before creating an activity. Require a valid type and positive minutes; store the referenced user/team, minutes, timestamp, and computed points. Use one point per minute, consistent with the existing seed fixtures.
+- Team management approach: List and create teams through the service. Require a non-empty name, preserve submitted name and mascot, and store member references; omitted members default to an empty array.
+- Leaderboard approach: Sum activity points per team, sort by total descending with team name as a deterministic tie-breaker, and assign 1-based ranks in the returned order.
+- Workout suggestions approach: Find the requested user by email, prefer a workout matching the user's most recent activity focus and otherwise use their fitness goal, and include a concise reason for the match. Return 404 when no user matches.
 
 ## Test plan
 
-Record the commands you run and what each failure means.
+Baseline commands and outcomes recorded before implementation (2026-12-29):
 
-- Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
-- API command: `npm run test:api --prefix octofit-tracker/backend`
-- Frontend command: `npm test --prefix octofit-tracker/frontend`
-- Backend build command: `npm run build --prefix octofit-tracker/backend`
-- Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+- Data tier: `npm run test:data --prefix octofit-tracker/backend` — 4 of 5 tests failed because required validation was missing for User, Team, Activity, and Workout fields; the seed/idempotency test passed.
+- API: `npm run test:api --prefix octofit-tracker/backend` — 4 of 4 tests failed. Activity and team creation returned placeholder 501s instead of validation responses; leaderboard was empty; workout suggestions did not match the requested user's activity/goal.
+- Presentation: `npm test --prefix octofit-tracker/frontend` — 15 of 15 tests failed. Pages did not render API data or the required loading, empty, and accessible error states, and the workouts page did not request suggestions for the expected user.
+- Backend build: `npm run build --prefix octofit-tracker/backend` — passed; TypeScript compilation succeeded.
+- Frontend build: `npm run build --prefix octofit-tracker/frontend` — passed; TypeScript compilation and Vite production build succeeded.
+- Exercise structure validator: `node tests/exercise-validation.test.mjs` — failed on exercise-template/workflow contracts, including the missing `.github/steps/2-step.md`, README badge configuration, and several workflow and protected-contract checks. These are repository exercise-scaffolding checks, not OctoFit tier tests.
+
+After each capability is implemented, rerun its targeted test first, then all three tier suites and both builds. A data failure points to schema/seed behavior; an API failure points to service or route contract behavior; a frontend failure points to rendering, request, or state handling. Build failures indicate type or production-bundle issues. Treat exercise-validator failures separately from application behavior.
